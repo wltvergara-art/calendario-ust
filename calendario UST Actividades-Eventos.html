@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calendario Actividades</title>
+
+<!-- XLSX -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+body{
+  font-family: Arial;
+  margin:0;
+  background:#f3f3f3;
+}
+.container{
+  width:95%;
+  margin:auto;
+  margin-top:20px;
+}
+.calendar-box{
+  background:white;
+  padding:20px;
+  border-radius:12px;
+  box-shadow:0 2px 6px rgba(0,0,0,0.2);
+  width:480px;
+  margin:auto;
+}
+.calendar-header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:10px;
+}
+.calendar-header span{
+  font-weight:bold;
+  font-size:18px;
+}
+table{
+  border-collapse:collapse;
+  width:100%;
+}
+th{
+  background:#0c4d1c;
+  color:white;
+  padding:8px;
+  text-align:center;
+}
+td{
+  border:1px solid #ccc;
+  height:65px;
+  vertical-align:top;
+  padding:4px;
+  cursor:pointer;
+}
+td:hover{
+  background:#e7ffe7;
+}
+.admin-box{
+  background:white;
+  padding:20px;
+  border-radius:10px;
+  box-shadow:0 2px 6px rgba(0,0,0,0.2);
+  margin-top:20px;
+}
+input,textarea,select{
+  width:100%;
+  padding:4px;
+  margin-bottom:6px;
+}
+button{
+  padding:5px 10px;
+  background:#0c4d1c;
+  color:white;
+  border:none;
+  border-radius:4px;
+  cursor:pointer;
+}
+button:hover{
+  opacity:0.8;
+}
+.small{
+  font-size:12px;
+  color:#444;
+}
+
+.modal{
+  position:fixed;
+  top:0;left:0;right:0;bottom:0;
+  background:rgba(0,0,0,0.6);
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  display:none;
+  z-index:1000;
+}
+.modal-content{
+  background:white;
+  padding:20px;
+  width:400px;
+  max-height:80vh;
+  overflow-y:auto;
+  border-radius:10px;
+}
+.evento-imagen{
+  width:100%;
+  max-width:350px;
+  border-radius:8px;
+  margin-top:10px;
+  cursor:pointer;
+}
+.imagen-preview{
+  max-width:100px;
+  max-height:100px;
+  margin-top:5px;
+  border-radius:4px;
+}
+#login-admin{
+  text-align:center;
+  padding:20px;
+}
+#panel-admin{
+  display:none;
+}
+.info-guardado{
+  background:#e7ffe7;
+  padding:8px;
+  border-radius:4px;
+  margin-top:10px;
+  font-size:12px;
+  text-align:center;
+}
+.domingo{
+  background:#ffe5e5 !important;
+}
+.feriado{
+  background:#ffe5e5 !important;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<!-- 🟩 CALENDARIO -->
+<div class="calendar-box">
+  <div class="calendar-header">
+    <button onclick="cambiarMes(-1)"><</button>
+    <span id="titulo-cal"></span>
+    <button onclick="cambiarMes(1)">></button>
+  </div>
+
+  <table>
+    <thead>
+    <tr>
+    <th>Lunes</th>
+    <th>Martes</th>
+    <th>Miércoles</th>
+    <th>Jueves</th>
+    <th>Viernes</th>
+    <th>Sábado</th>
+    <th>Domingo</th>
+    </tr>
+    </thead>
+    <tbody id="cal-body"></tbody>
+  </table>
+  
+  <div class="info-guardado">
+    💾 Total de eventos guardados: <span id="total-eventos">0</span>
+  </div>
+</div>
+
+<!-- 🟩 PANEL ADMIN -->
+<div class="admin-box">
+  <h3>Panel Administrador</h3>
+
+  <!-- LOGIN -->
+  <div id="login-admin">
+    <input type="password" id="pass-admin" placeholder="Contraseña de administrador">
+    <button onclick="validarAcceso()">Acceder</button>
+  </div>
+
+  <!-- PANEL PROTEGIDO -->
+  <div id="panel-admin">
+
+  <b>Importar Excel (.xlsx)</b><br>
+  <input type="file" id="excelFile">
+
+  <button onclick="leerExcel()">Vista previa</button>
+  <button onclick="importarLista()">Importar a lista</button>
+
+  <br><br>
+  <b>Lista importada (pendientes)</b>
+  <div style="overflow-x:auto">
+  <table id="tablaImport">
+    <thead>
+    <tr>
+    <th>Fecha</th>
+    <th>Hora</th>
+    <th>Actividad</th>
+    <th>Área</th>
+    <th>Sector/Lugar</th>
+    <th>Encargado</th>
+    <th>Asistentes</th>
+    <th>Requerimientos</th>
+    <th>Acción</th>
+    </tr>
+    </thead>
+    <tbody id="import-body"></tbody>
+  </table>
+  </div>
+
+  <br>
+  <h3>Crear evento manual</h3>
+
+  <input id="m-fecha" placeholder="dd-mm-aaaa">
+  <input id="m-hora" placeholder="09:00-12:00">
+  <input id="m-act" placeholder="Actividad">
+  <input id="m-area" placeholder="Área (Ej: Académica, Salud, etc.)">
+  <input id="m-sector" placeholder="Sector/Lugar (Ej: Salón Esmeralda, Patio, Lab 3)">
+  <input id="m-enc" placeholder="Encargado">
+  <input id="m-asis" placeholder="Asistentes">
+  <input id="m-req" placeholder="Requerimientos">
+  
+  <b>Imagen del lugar (opcional)</b><br>
+  <input type="file" id="m-imagen" accept="image/*" onchange="previsualizarImagen()">
+  <img id="preview-img" class="imagen-preview" style="display:none">
+
+  <button onclick="agregarManual()">Agregar al calendario</button>
+  <button onclick="exportarDatos()">📥 Descargar respaldo (JSON)</button>
+  <button onclick="document.getElementById('importar-json').click()">📤 Cargar respaldo (JSON)</button>
+  <input type="file" id="importar-json" accept=".json" style="display:none" onchange="importarDatos()">
+  <button onclick="borrarTodo()">Borrar todos (cuidado)</button>
+  <button onclick="cerrarSesion()">Cerrar sesión</button>
+
+  </div>
+
+</div>
+
+</div>
+
+
+<!-- 🟩 MODAL -->
+<div id="modal" class="modal" onclick="cerrarModalClick(event)">
+  <div class="modal-content" id="modal-content"></div>
+</div>
+
+
+<script>
+let hoy = new Date();
+let mes = hoy.getMonth();
+let anio = hoy.getFullYear();
+
+let eventos = [];
+let importados = [];
+let imagenTemporal = null;
+let sesionActiva = false;
+
+// 🇨🇱 FERIADOS CHILE (2025-2035)
+const FERIADOS_CHILE = {
+  2025: ['2025-01-01','2025-04-18','2025-04-19','2025-05-01','2025-05-21','2025-06-29','2025-07-16','2025-08-15','2025-09-18','2025-09-19','2025-09-20','2025-09-27','2025-10-12','2025-10-31','2025-11-01','2025-12-25'],
+  2026: ['2026-01-01','2026-04-03','2026-04-04','2026-05-01','2026-05-21','2026-06-29','2026-07-16','2026-08-15','2026-09-18','2026-09-19','2026-09-20','2026-09-27','2026-10-12','2026-10-31','2026-11-01','2026-12-25'],
+  2027: ['2027-01-01','2027-03-26','2027-03-27','2027-05-01','2027-05-21','2027-06-29','2027-07-16','2027-08-15','2027-09-18','2027-09-19','2027-09-20','2027-09-27','2027-10-12','2027-10-31','2027-11-01','2027-12-25'],
+  2028: ['2028-01-01','2028-04-14','2028-04-15','2028-05-01','2028-05-21','2028-06-29','2028-07-16','2028-08-15','2028-09-18','2028-09-19','2028-09-20','2028-09-27','2028-10-12','2028-10-31','2028-11-01','2028-12-25'],
+  2029: ['2029-01-01','2029-03-30','2029-03-31','2029-05-01','2029-05-21','2029-06-29','2029-07-16','2029-08-15','2029-09-18','2029-09-19','2029-09-20','2029-09-27','2029-10-12','2029-10-31','2029-11-01','2029-12-25'],
+  2030: ['2030-01-01','2030-04-19','2030-04-20','2030-05-01','2030-05-21','2030-06-29','2030-07-16','2030-08-15','2030-09-18','2030-09-19','2030-09-20','2030-09-27','2030-10-12','2030-10-31','2030-11-01','2030-12-25'],
+  2031: ['2031-01-01','2031-04-11','2031-04-12','2031-05-01','2031-05-21','2031-06-29','2031-07-16','2031-08-15','2031-09-18','2031-09-19','2031-09-20','2031-09-27','2031-10-12','2031-10-31','2031-11-01','2031-12-25'],
+  2032: ['2032-01-01','2032-03-26','2032-03-27','2032-05-01','2032-05-21','2032-06-29','2032-07-16','2032-08-15','2032-09-18','2032-09-19','2032-09-20','2032-09-27','2032-10-12','2032-10-31','2032-11-01','2032-12-25'],
+  2033: ['2033-01-01','2033-04-15','2033-04-16','2033-05-01','2033-05-21','2033-06-29','2033-07-16','2033-08-15','2033-09-18','2033-09-19','2033-09-20','2033-09-27','2033-10-12','2033-10-31','2033-11-01','2033-12-25'],
+  2034: ['2034-01-01','2034-04-07','2034-04-08','2034-05-01','2034-05-21','2034-06-29','2034-07-16','2034-08-15','2034-09-18','2034-09-19','2034-09-20','2034-09-27','2034-10-12','2034-10-31','2034-11-01','2034-12-25'],
+  2035: ['2035-01-01','2035-03-23','2035-03-24','2035-05-01','2035-05-21','2035-06-29','2035-07-16','2035-08-15','2035-09-18','2035-09-19','2035-09-20','2035-09-27','2035-10-12','2035-10-31','2035-11-01','2035-12-25']
+};
+
+function esFeriado(fechaISO){
+  const anioFecha = parseInt(fechaISO.split('-')[0]);
+  if(FERIADOS_CHILE[anioFecha]){
+    return FERIADOS_CHILE[anioFecha].includes(fechaISO);
+  }
+  return false;
+}
+
+// 🔐 CONTRASEÑA (Cámbiala aquí)
+const PASSWORD_ADMIN = "admin2025";
+
+// 💾 CARGAR DATOS AL INICIAR
+function cargarDatos(){
+  const datosGuardados = localStorage.getItem('calendario_eventos');
+  if(datosGuardados){
+    eventos = JSON.parse(datosGuardados);
+    console.log('✅ Datos cargados:', eventos.length, 'eventos');
+  }
+  actualizarContador();
+}
+
+// 💾 GUARDAR DATOS AUTOMÁTICAMENTE
+function guardarDatos(){
+  localStorage.setItem('calendario_eventos', JSON.stringify(eventos));
+  console.log('💾 Datos guardados:', eventos.length, 'eventos');
+  actualizarContador();
+}
+
+function actualizarContador(){
+  document.getElementById('total-eventos').textContent = eventos.length;
+}
+
+// 📥 EXPORTAR RESPALDO
+function exportarDatos(){
+  const dataStr = JSON.stringify(eventos, null, 2);
+  const dataBlob = new Blob([dataStr], {type: 'application/json'});
+  const url = URL.createObjectURL(dataBlob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `calendario_respaldo_${new Date().toISOString().split('T')[0]}.json`;
+  link.click();
+  alert('✅ Respaldo descargado correctamente');
+}
+
+// 📤 IMPORTAR RESPALDO
+function importarDatos(){
+  const file = document.getElementById('importar-json').files[0];
+  if(!file) return;
+  
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try{
+      const datos = JSON.parse(e.target.result);
+      if(confirm(`¿Importar ${datos.length} eventos? Esto reemplazará los datos actuales.`)){
+        eventos = datos;
+        guardarDatos();
+        renderCalendario();
+        alert('✅ Datos importados correctamente');
+      }
+    } catch(error){
+      alert('❌ Error al importar el archivo');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function validarAcceso(){
+  let pass = document.getElementById("pass-admin").value;
+  if(pass === PASSWORD_ADMIN){
+    sesionActiva = true;
+    document.getElementById("login-admin").style.display = "none";
+    document.getElementById("panel-admin").style.display = "block";
+  } else {
+    alert("❌ Contraseña incorrecta");
+    document.getElementById("pass-admin").value = "";
+  }
+}
+
+function cerrarSesion(){
+  sesionActiva = false;
+  document.getElementById("login-admin").style.display = "block";
+  document.getElementById("panel-admin").style.display = "none";
+  document.getElementById("pass-admin").value = "";
+}
+
+function previsualizarImagen(){
+  let file = document.getElementById("m-imagen").files[0];
+  if(file){
+    let reader = new FileReader();
+    reader.onload = function(e){
+      imagenTemporal = e.target.result;
+      document.getElementById("preview-img").src = imagenTemporal;
+      document.getElementById("preview-img").style.display = "block";
+    };
+    reader.readAsDataURL(file);
+  }
+}
+
+function formatoFechaISO(d){
+  let p = d.split("-");
+  return `${p[2]}-${p[1]}-${p[0]}`;
+}
+
+function excelDateToDMY(excelNumber){
+  const fecha = new Date(Date.UTC(1899, 11, 30));
+  fecha.setUTCDate(fecha.getUTCDate() + excelNumber);
+  const d = String(fecha.getUTCDate()).padStart(2,'0');
+  const m = String(fecha.getUTCMonth()+1).padStart(2,'0');
+  const y = fecha.getUTCFullYear();
+  return `${d}-${m}-${y}`;
+}
+
+function renderCalendario(){
+  const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+  document.getElementById("titulo-cal").textContent =
+    `Calendario Actividades Santo Tomás Iquique - ${meses[mes]} ${anio}`;
+
+  let inicio = new Date(anio, mes, 1);
+  let diaSemana = inicio.getDay();
+  if(diaSemana === 0) diaSemana = 7;
+
+  let diasMes = new Date(anio, mes+1, 0).getDate();
+
+  let html = "<tr>";
+  for(let i=1;i<diaSemana;i++){
+    html += "<td></td>";
+  }
+
+  let actual = diaSemana;
+  for(let d=1; d<=diasMes; d++){
+    let fechaISO = `${anio}-${String(mes+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+    let fechaObj = new Date(anio, mes, d);
+    let esDomingo = fechaObj.getDay() === 0;
+    let esFeriadoChile = esFeriado(fechaISO);
+
+    html += `
+    <td onclick="verDia('${fechaISO}')" ${(esDomingo || esFeriadoChile) ? 'class="domingo"' : ''}>
+    <b>${d}</b><br>
+    ${eventos.filter(e => e.Fecha === fechaISO).length > 0 ? 
+    "<div class='small'>●</div>" : ""}
+    </td>
+    `;
+
+    if(actual === 7){
+    html += "</tr><tr>";
+    actual = 0;
+    }
+    actual++;
+  }
+
+  html += "</tr>";
+  document.getElementById("cal-body").innerHTML = html;
+}
+
+function editarEvento(id) {
+  if (!sesionActiva) {
+    alert("⛔ No tienes permisos para editar eventos");
+    return;
+  }
+
+  const evento = eventos.find(e => e.id === id);
+  if (!evento) return;
+
+  let html = `
+    <div style="display:flex;justify-content:space-between; align-items:center;">
+      <strong>Editar Evento</strong>
+      <button onclick="cerrarModal()" style="background-color:#0c4d1c; color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer;">Cerrar</button>
+    </div>
+    <div style="margin-top:15px;">
+      <label for="edit-fecha">Fecha:</label>
+      <input type="text" id="edit-fecha" value="${evento.Fecha}" placeholder="AAAA-MM-DD">
+
+      <label for="edit-hora">Hora:</label>
+      <input type="text" id="edit-hora" value="${evento.Hora || ''}" placeholder="09:00-12:00">
+
+      <label for="edit-actividad">Actividad:</label>
+      <input type="text" id="edit-actividad" value="${evento.Actividad || ''}" placeholder="Actividad">
+
+      <label for="edit-area">Área:</label>
+      <input type="text" id="edit-area" value="${evento.Area || ''}" placeholder="Área">
+
+      <label for="edit-sector">Sector/Lugar:</label>
+      <input type="text" id="edit-sector" value="${evento.Sector || ''}" placeholder="Sector/Lugar">
+
+      <label for="edit-encargado">Encargado:</label>
+      <input type="text" id="edit-encargado" value="${evento.Encargado || ''}" placeholder="Encargado">
+
+      <label for="edit-asistentes">Asistentes:</label>
+      <input type="text" id="edit-asistentes" value="${evento.Asistentes || ''}" placeholder="Asistentes">
+
+      <label for="edit-requerimientos">Requerimientos:</label>
+      <textarea id="edit-requerimientos" placeholder="Requerimientos">${evento.Requerimientos || ''}</textarea>
+
+      <label for="edit-imagen">Imagen del lugar (opcional):</label>
+      <input type="file" id="edit-imagen" accept="image/*" onchange="previsualizarImagenEdicion(event)">
+      ${evento.Imagen ? `<img id="preview-img-edit" src="${evento.Imagen}" class="imagen-preview" style="display:block; margin-top:5px;">` : `<img id="preview-img-edit" class="imagen-preview" style="display:none; margin-top:5px;">`}
+      <button onclick="quitarImagenEdicion()" style="background-color:#dc3545; margin-top:5px;">Quitar Imagen</button>
+
+      <button onclick="guardarEdicion('${evento.id}')" style="margin-top:15px; width:100%;">Guardar Cambios</button>
+    </div>
+  `;
+  openModal(html);
+}
+
+function previsualizarImagenEdicion(event) {
+  const file = event.target.files[0];
+  if (file) {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      document.getElementById("preview-img-edit").src = e.target.result;
+      document.getElementById("preview-img-edit").style.display = "block";
+    };
+    reader.readAsDataURL(file);
+  }
+}
+
+function quitarImagenEdicion() {
+  document.getElementById("edit-imagen").value = "";
+  document.getElementById("preview-img-edit").src = "";
+  document.getElementById("preview-img-edit").style.display = "none";
+}
+
+function guardarEdicion(id) {
+  const index = eventos.findIndex(e => e.id === id);
+  if (index === -1) return;
+
+  let imagenEditada = eventos[index].Imagen; // Mantener la imagen existente por defecto
+  const fileInput = document.getElementById("edit-imagen");
+  if (fileInput.files.length > 0) {
+    // Si se subió una nueva imagen
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      imagenEditada = e.target.result;
+      actualizarEventoConImagen(index, imagenEditada);
+    };
+    reader.readAsDataURL(fileInput.files[0]);
+  } else if (document.getElementById("preview-img-edit").style.display === "none") {
+    // Si se quitó la imagen
+    imagenEditada = null;
+    actualizarEventoConImagen(index, imagenEditada);
+  } else {
+    // No hay nueva imagen y no se quitó, mantener la actual
+    actualizarEventoConImagen(index, imagenEditada);
+  }
+}
+
+function actualizarEventoConImagen(index, imagen) {
+  eventos[index].Fecha = document.getElementById("edit-fecha").value;
+  eventos[index].Hora = document.getElementById("edit-hora").value;
+  eventos[index].Actividad = document.getElementById("edit-actividad").value;
+  eventos[index].Area = document.getElementById("edit-area").value;
+  eventos[index].Sector = document.getElementById("edit-sector").value;
+  eventos[index].Encargado = document.getElementById("edit-encargado").value;
+  eventos[index].Asistentes = document.getElementById("edit-asistentes").value;
+  eventos[index].Requerimientos = document.getElementById("edit-requerimientos").value;
+  eventos[index].Imagen = imagen;
+
+  guardarDatos();
+  cerrarModal();
+  renderCalendario();
+}
+
+function cambiarMes(v){
+  mes += v;
+  if(mes < 0){ mes=11; anio--; }
+  if(mes > 11){ mes=0; anio++; }
+  renderCalendario();
+}
+
+function openModal(html){
+  document.getElementById("modal-content").innerHTML = html;
+  document.getElementById("modal").style.display="flex";
+}
+
+function cerrarModal(){
+  document.getElementById("modal").style.display="none";
+}
+
+function cerrarModalClick(event){
+  if(event.target.id === "modal"){
+    cerrarModal();
+  }
+}
+
+function verDia(fechaISO){
+  const lista = eventos.filter(e => e.Fecha === fechaISO);
+
+  let html = `
+    <div style="display:flex;justify-content:space-between; align-items:center;">
+      <strong>Actividades del ${fechaISO}</strong>
+      <button onclick="cerrarModal()" style="background-color:#0c4d1c; color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer;">Cerrar</button>
+    </div>
+    <div style="margin-top:8px">
+  `;
+
+  if(!lista.length){
+    html += `<div class="small">Sin actividades</div>`;
+  } else {
+    lista.forEach(ev=>{
+      html += `
+      <div style="border:1px solid #ccc; padding:12px; border-radius:6px; margin-top:8px; background-color:#fff;">
+        <b style="font-size:16px; display:block; margin-bottom:6px;">${ev.Actividad}</b>
+        <div style="font-size:14px; margin-bottom:4px;"><b>Fecha:</b> ${ev.Fecha}</div>
+        <div style="font-size:14px; margin-bottom:4px;"><b>Hora:</b> ${ev.Hora || "—"}</div>
+        <div style="font-size:14px; margin-bottom:4px;"><b>Área:</b> ${ev.Area || "—"}</div>
+        <div style="font-size:14px; margin-bottom:4px;"><b>Sector/Lugar:</b> ${ev.Sector || "—"}</div>
+        <div style="font-size:14px; margin-bottom:4px;"><b>Encargado:</b> ${ev.Encargado || "—"}</div>
+        <div style="font-size:14px; margin-bottom:4px;"><b>Asistentes:</b> ${ev.Asistentes || "—"}</div>
+        <div style="font-size:14px; margin-bottom:8px;"><b>Requerimientos:</b> ${ev.Requerimientos || "—"}</div>
+        ${ev.Imagen ? `<img src="${ev.Imagen}" class="evento-imagen" onclick="verImagenGrande('${ev.Imagen}')" title="Click para ampliar">` : ""}
+        <div style="display:flex; gap:10px; margin-top:8px;">
+          ${sesionActiva ? `<button onclick="editarEvento('${ev.id}')" style="background-color:#0c4d1c; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Editar</button>` : ""}
+          ${sesionActiva ? `<button onclick="eliminarEvento('${ev.id}')" style="background-color:#0c4d1c; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Eliminar</button>` : ""}
+        </div>
+      </div>
+      `;
+    });
+  }
+
+  html += `</div>`;
+  openModal(html);
+}
+
+function verImagenGrande(src){
+  let html = `
+    <div style="text-align:center">
+    <button onclick="cerrarModal()" style="margin-bottom:10px">Cerrar</button><br>
+    <img src="${src}" style="max-width:100%;border-radius:8px">
+    </div>
+  `;
+  openModal(html);
+}
+
+function leerExcel(){
+  let file = document.getElementById("excelFile").files[0];
+  if(!file) return;
+
+  let reader = new FileReader();
+  reader.onload = function(e){
+    let data = new Uint8Array(e.target.result);
+    let libro = XLSX.read(data, {type:'array'});
+    let hoja = libro.Sheets[libro.SheetNames[0]];
+    importados = XLSX.utils.sheet_to_json(hoja);
+    renderImportados();
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function renderImportados(){
+  let html = "";
+  importados.forEach((ev, i)=>{
+    let fechaMostrar = ev.Fecha;
+    if(typeof ev.Fecha === "number"){
+      fechaMostrar = excelDateToDMY(ev.Fecha);
+    }
+    
+    let area = ev["Área"] || ev["Area"] || "";
+    let sector = ev["Sector"] || ev["Lugar"] || ev["Sector/Lugar"] || "";
+    
+    html += `
+    <tr>
+    <td>${fechaMostrar || ""}</td>
+    <td>${ev.Hora || ""}</td>
+    <td>${ev.Actividad || ""}</td>
+    <td>${area}</td>
+    <td>${sector}</td>
+    <td>${ev.Encargado || ""}</td>
+    <td>${ev.Asistentes || ""}</td>
+    <td>${ev.Requerimientos || ""}</td>
+    <td><button onclick="cargarUno(${i})">Cargar</button></td>
+    </tr>`;
+  });
+  document.getElementById("import-body").innerHTML = html;
+}
+
+function cargarUno(i){
+  let ev = importados[i];
+  let fechaDMY = 
+    typeof ev.Fecha === "number" 
+      ? excelDateToDMY(ev.Fecha)
+      : ev.Fecha;
+
+  let fechaISO = formatoFechaISO(fechaDMY);
+
+  eventos.push({
+    id: crypto.randomUUID(),
+    Fecha: fechaISO,
+    Hora: ev.Hora,
+    Actividad: ev.Actividad,
+    Area: ev["Área"] || ev["Area"] || "",
+    Sector: ev["Sector"] || ev["Lugar"] || ev["Sector/Lugar"] || "",
+    Encargado: ev.Encargado,
+    Asistentes: ev.Asistentes,
+    Requerimientos: ev.Requerimientos,
+    Imagen: null
+  });
+
+  guardarDatos(); // 💾 GUARDAR
+  renderCalendario();
+}
+
+function importarLista(){
+  importados.forEach(ev=>{
+    if(ev.Fecha){
+    let fechaDMY = 
+      typeof ev.Fecha === "number" 
+        ? excelDateToDMY(ev.Fecha)
+        : ev.Fecha;
+
+    let fechaISO = formatoFechaISO(fechaDMY);
+    eventos.push({
+    id: crypto.randomUUID(),
+    Fecha: fechaISO,
+    Hora: ev.Hora,
+    Actividad: ev.Actividad,
+    Area: ev["Área"] || ev["Area"] || "",
+    Sector: ev["Sector"] || ev["Lugar"] || ev["Sector/Lugar"] || "",
+    Encargado: ev.Encargado,
+    Asistentes: ev.Asistentes,
+    Requerimientos: ev.Requerimientos,
+    Imagen: null
+    });
+    }
+  });
+  guardarDatos(); // 💾 GUARDAR
+  renderCalendario();
+}
+
+function agregarManual(){
+  let fechaISO = formatoFechaISO(document.getElementById("m-fecha").value);
+
+  eventos.push({
+    id: crypto.randomUUID(),
+    Fecha: fechaISO,
+    Hora: document.getElementById("m-hora").value,
+    Actividad: document.getElementById("m-act").value,
+    Area: document.getElementById("m-area").value,
+    Sector: document.getElementById("m-sector").value,
+    Encargado: document.getElementById("m-enc").value,
+    Asistentes: document.getElementById("m-asis").value,
+    Requerimientos: document.getElementById("m-req").value,
+    Imagen: imagenTemporal
+  });
+
+  // Limpiar formulario
+  document.getElementById("m-fecha").value = "";
+  document.getElementById("m-hora").value = "";
+  document.getElementById("m-act").value = "";
+  document.getElementById("m-area").value = "";
+  document.getElementById("m-sector").value = "";
+  document.getElementById("m-enc").value = "";
+  document.getElementById("m-asis").value = "";
+  document.getElementById("m-req").value = "";
+  document.getElementById("m-imagen").value = "";
+  document.getElementById("preview-img").style.display = "none";
+  imagenTemporal = null;
+
+  guardarDatos(); // 💾 GUARDAR
+  renderCalendario();
+}
+
+function eliminarEvento(id){
+  if(!sesionActiva){
+    alert("⛔ No tienes permisos para eliminar eventos");
+    return;
+  }
+  
+  if(!confirm("¿Seguro que deseas eliminar este evento?")) return;
+  
+  eventos = eventos.filter(e => e.id !== id);
+  guardarDatos(); // 💾 GUARDAR
+  cerrarModal();
+  renderCalendario();
+}
+
+function borrarTodo(){
+  if(!confirm("¿Seguro que deseas borrar todos los eventos?")) return;
+  eventos = [];
+  guardarDatos(); // 💾 GUARDAR
+  renderCalendario();
+}
+
+// 🚀 INICIAR AL CARGAR LA PÁGINA
+cargarDatos();
+renderCalendario();
+</script>
+
+</body>
+</html>
